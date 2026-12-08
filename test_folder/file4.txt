@@ -1,0 +1,1 @@
+SHA-256 produces a 256-bit (64 hexadecimal character) cryptographic hash digest.

@@ -1,0 +1,4 @@
+Sample configuration record:
+app_name=FileWatch
+hash_algorithm=SHA-256
+chunk_size_bytes=4096
