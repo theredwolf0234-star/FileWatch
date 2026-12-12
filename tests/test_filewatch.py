@@ -1,6 +1,12 @@
-
 import json
+from pathlib import Path
+import sys
+
 import pytest
+
+ROOT_DIR = str(Path(__file__).resolve().parents[1])
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
 
 from filewatch import (
     hash_file,
