@@ -1,0 +1,32 @@
+{
+    "file1.txt": {
+        "sha256": "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
+        "size": 11,
+        "modified": 1797092823.7455893
+    },
+    "file2.txt": {
+        "sha256": "9f6be8491d4b9e227088e31af6a4271e390eb313c1d57ac3526930afb953712a",
+        "size": 102,
+        "modified": 1796604860.7447493
+    },
+    "file3.txt": {
+        "sha256": "e74b8b072caffe07f02dfebff3f5220a33717a5fd7caf7ed2a705d2b54a75c9e",
+        "size": 74,
+        "modified": 1796604860.8559172
+    },
+    "file4.txt": {
+        "sha256": "9d7f1dccb135d557bdd2d3ec4d30c9e51639c04ec97dc33a6232702fb7f3508b",
+        "size": 81,
+        "modified": 1796604867.7545419
+    },
+    "file5.txt": {
+        "sha256": "b4e560b427431d1e74eda35d5f755c28db21e387a7256933856ad283f75a93fe",
+        "size": 93,
+        "modified": 1796604863.8499715
+    },
+    "file6.txt": {
+        "sha256": "b9d682d6e5a1ab1f23235f9e2921deacfc75bcbf71be5d87bd0a504a4261ee0f",
+        "size": 88,
+        "modified": 1797092856.1030092
+    }
+}

@@ -1,114 +1,169 @@
+
 """
-FileWatch - Week 1: SHA-256 File Hashing
+FileWatch - Week 2: Baseline and Change Detection
 SkillMe Cybersecurity Internship Project
-
-This script calculates SHA-256 cryptographic hashes for all files in
-'test_folder' and demonstrates how changing even a single character in a
-file produces a completely different SHA-256 hash.
 """
 
+import argparse
 import hashlib
+import json
 import os
+from pathlib import Path
 
-CHUNK_SIZE = 4096  # Read files in 4096-byte (4 KB) chunks
+CHUNK_SIZE = 4096
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_FOLDER = BASE_DIR / "test_folder"
+DEFAULT_BASELINE = BASE_DIR / "baseline.json"
 
 
 def hash_file(path):
-    """Calculate and return the SHA-256 hexadecimal digest of a file.
-
-    Reads the file in binary mode in 4096-byte chunks so large files do not
-    consume excessive memory. Returns None if the file cannot be read.
-    """
-    sha256_hash = hashlib.sha256()
+    """Calculate the SHA-256 hash of a file."""
+    sha256 = hashlib.sha256()
 
     try:
-        # Open in binary mode ('rb') so raw bytes are hashed without newline translation
         with open(path, "rb") as file:
             while True:
                 chunk = file.read(CHUNK_SIZE)
                 if not chunk:
                     break
-                sha256_hash.update(chunk)
-        return sha256_hash.hexdigest()
-    except FileNotFoundError:
-        print(f"[ERROR] File not found: {path}")
-    except PermissionError:
-        print(f"[ERROR] Permission denied while reading: {path}")
-    except IsADirectoryError:
-        print(f"[ERROR] Expected a file, but found a directory: {path}")
-    except OSError as error:
-        print(f"[ERROR] Could not read '{path}': {error}")
+                sha256.update(chunk)
 
-    return None
+        return sha256.hexdigest()
+
+    except OSError as error:
+        print(f"[ERROR] Cannot read {path}: {error}")
+        return None
+
 
 
 def scan_folder(folder_path):
-    """Scan all files inside folder_path and return a dict of {filename: sha256}."""
-    if not os.path.isdir(folder_path):
-        print(f"[ERROR] Folder not found: {folder_path}")
-        return {}
+    """Recursively scan files and collect hash, size and modified time."""
+    folder = Path(folder_path)
 
-    file_hashes = {}
-    entries = sorted(os.listdir(folder_path))
+    if not folder.is_dir():
+        raise NotADirectoryError(f"Folder not found: {folder}")
 
-    for name in entries:
-        full_path = os.path.join(folder_path, name)
-        if os.path.isfile(full_path):
+    file_details = {}
+
+    for root, directories, files in os.walk(folder):
+        directories.sort()
+        files.sort()
+
+        for filename in files:
+            full_path = Path(root) / filename
+            relative_path = full_path.relative_to(folder).as_posix()
+
             digest = hash_file(full_path)
-            if digest is not None:
-                file_hashes[name] = digest
 
-    return file_hashes
+            if digest is not None:
+                stats = full_path.stat()
+
+                file_details[relative_path] = {
+                    "sha256": digest,
+                    "size": stats.st_size,
+                    "modified": stats.st_mtime
+                }
+
+    return file_details
+
+
+
+def create_baseline(folder_path=DEFAULT_FOLDER,
+                    baseline_path=DEFAULT_BASELINE):
+    """Scan files and save their hashes to baseline.json."""
+    hashes = scan_folder(folder_path)
+
+    with open(baseline_path, "w", encoding="utf-8") as file:
+        json.dump(hashes, file, indent=4)
+
+    print(f"[SUCCESS] Baseline saved: {baseline_path}")
+    print(f"Total files recorded: {len(hashes)}")
+
+    return hashes
+
+
+def check_changes(folder_path=DEFAULT_FOLDER,
+                  baseline_path=DEFAULT_BASELINE):
+    """Compare current file hashes with the saved baseline."""
+
+    if not Path(baseline_path).is_file():
+        raise FileNotFoundError(
+            "Baseline not found. Run the baseline command first."
+        )
+
+    with open(baseline_path, "r", encoding="utf-8") as file:
+        old_files = json.load(file)
+
+    new_files = scan_folder(folder_path)
+
+    old_names = set(old_files)
+    new_names = set(new_files)
+
+    added = sorted(new_names - old_names)
+    deleted = sorted(old_names - new_names)
+
+    modified = sorted(
+        name for name in old_names & new_names
+        if old_files[name]["sha256"] != new_files[name]["sha256"]
+    )
+
+    print("\n========== FILE CHANGE REPORT ==========")
+
+    print("\nAdded files:")
+    print("\n".join(added) if added else "None")
+
+    print("\nModified files:")
+    print("\n".join(modified) if modified else "None")
+
+    print("\nDeleted files:")
+    print("\n".join(deleted) if deleted else "None")
+
+    if not added and not modified and not deleted:
+        print("\nNo changes detected.")
+
+    print("========================================")
+
+    return {
+        "added": added,
+        "modified": modified,
+        "deleted": deleted
+    }
 
 
 def main():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    test_folder = os.path.join(base_dir, "test_folder")
-
-    print("=" * 68)
-    print("FileWatch - Week 1: SHA-256 File Integrity Demonstration")
-    print("=" * 68)
-    print(f"Scanning folder: {test_folder}\n")
-
-    initial_hashes = scan_folder(test_folder)
-
-    if not initial_hashes:
-        print("No readable files found in 'test_folder'.")
-        return
-
-    print("Initial SHA-256 Hashes:")
-    print("-" * 68)
-    for filename, file_hash in initial_hashes.items():
-        print(f"{filename:15} | {file_hash}")
-    print("-" * 68)
-
-    # Pick 'file1.txt' for the single-character modification demonstration
-    target_filename = "file1.txt" if "file1.txt" in initial_hashes else next(iter(initial_hashes))
-    target_path = os.path.join(test_folder, target_filename)
-    original_hash = initial_hashes[target_filename]
-
-    print(f"\nDemonstration Target: {target_filename}")
-    print(f"Original SHA-256:\n{original_hash}")
-
-    input(
-        f"\nNow modify one character in 'test_folder/{target_filename}' "
-        "(e.g., change 'Hello World' to 'Hello World!'),\n"
-        "save the file, and press Enter to recalculate its hash..."
+    parser = argparse.ArgumentParser(
+        description="FileWatch - File Integrity Monitoring"
     )
 
-    updated_hash = hash_file(target_path)
-    if updated_hash is None:
-        print("\nResult:\nCould not recalculate hash because the file is missing or unreadable.")
-        return
+    parser.add_argument(
+        "command",
+        choices=["baseline", "check"],
+        help="Create a baseline or check for changes"
+    )
 
-    print(f"\nModified SHA-256:\n{updated_hash}")
-    print("\nResult:")
-    if updated_hash != original_hash:
-        print("File content changed - SHA-256 hashes do not match.")
-    else:
-        print("File content unchanged - SHA-256 hashes match.")
+    parser.add_argument(
+        "--folder",
+        default=str(DEFAULT_FOLDER),
+        help="Folder to monitor"
+    )
+
+    parser.add_argument(
+        "--baseline",
+        default=str(DEFAULT_BASELINE),
+        help="Path to the baseline JSON file"
+    )
+
+    args = parser.parse_args()
+
+    try:
+        if args.command == "baseline":
+            create_baseline(args.folder, args.baseline)
+        else:
+            check_changes(args.folder, args.baseline)
+
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"[ERROR] {error}")
 
 
 if __name__ == "__main__":
     main()
-
