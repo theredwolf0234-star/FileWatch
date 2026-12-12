@@ -1,5 +1,6 @@
 
 import json
+import pytest
 
 from filewatch import (
     hash_file,
@@ -92,3 +93,57 @@ def test_detect_modified_and_deleted(tmp_path):
 
     assert changes["modified"] == ["old.txt"]
     assert changes["deleted"] == ["deleted.txt"]
+
+
+def test_check_no_changes(tmp_path, capsys):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+    (folder / "note.txt").write_text("Unchanged")
+
+    baseline = tmp_path / "baseline.json"
+    create_baseline(folder, baseline)
+
+    changes = check_changes(folder, baseline)
+    output = capsys.readouterr().out
+
+    assert changes == {"added": [], "modified": [], "deleted": []}
+    assert "No changes detected." in output
+
+
+def test_detect_nested_subfolder_changes(tmp_path, capsys):
+    folder = tmp_path / "test_folder"
+    nested = folder / "sub" / "deep"
+    nested.mkdir(parents=True)
+
+    keep_file = nested / "keep.txt"
+    keep_file.write_text("v1")
+    remove_file = nested / "remove.txt"
+    remove_file.write_text("gone")
+
+    baseline = tmp_path / "baseline.json"
+    create_baseline(folder, baseline)
+
+    keep_file.write_text("v2")
+    remove_file.unlink()
+    (nested / "added.txt").write_text("new")
+
+    changes = check_changes(folder, baseline)
+    output = capsys.readouterr().out
+
+    assert changes["added"] == ["sub/deep/added.txt"]
+    assert changes["modified"] == ["sub/deep/keep.txt"]
+    assert changes["deleted"] == ["sub/deep/remove.txt"]
+    assert "bytes" in output
+    assert "modified:" in output
+
+
+def test_missing_baseline_raises(tmp_path):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+
+    with pytest.raises(FileNotFoundError):
+        check_changes(folder, tmp_path / "missing_baseline.json")
+
+
+def test_hash_file_missing_returns_none(tmp_path):
+    assert hash_file(tmp_path / "does_not_exist.txt") is None

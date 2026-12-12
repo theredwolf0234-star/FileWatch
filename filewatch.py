@@ -1,14 +1,15 @@
-
 """
 FileWatch - Week 2: Baseline and Change Detection
 SkillMe Cybersecurity Internship Project
 """
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 
 CHUNK_SIZE = 4096
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,16 +57,31 @@ def scan_folder(folder_path):
             digest = hash_file(full_path)
 
             if digest is not None:
-                stats = full_path.stat()
+                try:
+                    stats = full_path.stat()
+                except OSError as error:
+                    print(f"[ERROR] Cannot stat {full_path}: {error}")
+                    continue
 
                 file_details[relative_path] = {
                     "sha256": digest,
                     "size": stats.st_size,
-                    "modified": stats.st_mtime
+                    "modified": stats.st_mtime,
                 }
 
     return file_details
 
+
+def _format_entry(relative_path, info):
+    """Format a file entry with its size and modified timestamp for reports."""
+    if not isinstance(info, dict):
+        return relative_path
+    size = info.get("size")
+    modified = info.get("modified")
+    if size is None or modified is None:
+        return relative_path
+    timestamp = datetime.fromtimestamp(modified).strftime("%Y-%m-%d %H:%M:%S")
+    return f"{relative_path} (size: {size} bytes, modified: {timestamp})"
 
 
 def create_baseline(folder_path=DEFAULT_FOLDER,
@@ -94,6 +110,9 @@ def check_changes(folder_path=DEFAULT_FOLDER,
     with open(baseline_path, "r", encoding="utf-8") as file:
         old_files = json.load(file)
 
+    if not isinstance(old_files, dict):
+        raise ValueError("Invalid baseline format. Expected a JSON object.")
+
     new_files = scan_folder(folder_path)
 
     old_names = set(old_files)
@@ -104,19 +123,31 @@ def check_changes(folder_path=DEFAULT_FOLDER,
 
     modified = sorted(
         name for name in old_names & new_names
-        if old_files[name]["sha256"] != new_files[name]["sha256"]
+        if old_files[name].get("sha256") != new_files[name].get("sha256")
     )
 
     print("\n========== FILE CHANGE REPORT ==========")
 
-    print("\nAdded files:")
-    print("\n".join(added) if added else "None")
+    print("\nADDED:")
+    if added:
+        for name in added:
+            print(f"  + {_format_entry(name, new_files[name])}")
+    else:
+        print("  None")
 
-    print("\nModified files:")
-    print("\n".join(modified) if modified else "None")
+    print("\nMODIFIED:")
+    if modified:
+        for name in modified:
+            print(f"  * {_format_entry(name, new_files[name])}")
+    else:
+        print("  None")
 
-    print("\nDeleted files:")
-    print("\n".join(deleted) if deleted else "None")
+    print("\nDELETED:")
+    if deleted:
+        for name in deleted:
+            print(f"  - {_format_entry(name, old_files[name])}")
+    else:
+        print("  None")
 
     if not added and not modified and not deleted:
         print("\nNo changes detected.")
@@ -163,6 +194,7 @@ def main():
 
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"[ERROR] {error}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
     "file1.txt": {
         "sha256": "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
         "size": 11,
-        "modified": 1797092823.7455893
+        "modified": 1797094288.2024126
     },
     "file2.txt": {
         "sha256": "9f6be8491d4b9e227088e31af6a4271e390eb313c1d57ac3526930afb953712a",
@@ -27,6 +27,11 @@
     "file6.txt": {
         "sha256": "b9d682d6e5a1ab1f23235f9e2921deacfc75bcbf71be5d87bd0a504a4261ee0f",
         "size": 88,
-        "modified": 1797092856.1030092
+        "modified": 1797094288.2024126
+    },
+    "subfolder/sample.txt": {
+        "sha256": "b803d69a4431f43e9f94469b6dd3d9ddfc892720c5c871c8373ae4f9382013ba",
+        "size": 69,
+        "modified": 1797094193.0693853
     }
 }
