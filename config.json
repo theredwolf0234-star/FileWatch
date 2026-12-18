@@ -1,0 +1,16 @@
+{
+    "interval_seconds": 5,
+    "ignore_patterns": [
+        "*.tmp",
+        "*.swp",
+        "*.bak",
+        ".git",
+        ".git/*",
+        "__pycache__",
+        "__pycache__/*",
+        "*.pyc",
+        "filewatch.log",
+        "baseline.json",
+        "baseline.json.sig"
+    ]
+}

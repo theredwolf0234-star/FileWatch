@@ -13,6 +13,10 @@ from filewatch import (
     scan_folder,
     create_baseline,
     check_changes,
+    load_config,
+    is_ignored,
+    watch_folder,
+    verify_baseline_signature,
 )
 
 
@@ -153,3 +157,151 @@ def test_missing_baseline_raises(tmp_path):
 
 def test_hash_file_missing_returns_none(tmp_path):
     assert hash_file(tmp_path / "does_not_exist.txt") is None
+
+
+def test_ignore_patterns_skip_tmp_and_git(tmp_path):
+    folder = tmp_path / "test_folder"
+    git_dir = folder / ".git"
+    git_dir.mkdir(parents=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main")
+    (folder / "temp.tmp").write_text("temporary")
+    (folder / "real.txt").write_text("tracked")
+
+    config_file = tmp_path / "config.json"
+    config_file.write_text(
+        json.dumps({"interval_seconds": 1, "ignore_patterns": ["*.tmp", ".git", ".git/*"]})
+    )
+    cfg = load_config(config_file)
+    result = scan_folder(folder, ignore_patterns=cfg["ignore_patterns"])
+
+    assert is_ignored("temp.tmp", cfg["ignore_patterns"]) is True
+    assert is_ignored(".git/HEAD", cfg["ignore_patterns"]) is True
+    assert list(result.keys()) == ["real.txt"]
+
+
+def test_watch_detects_edit_and_ignores_tmp(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+    target = folder / "watched.txt"
+    target.write_text("initial")
+
+    baseline = tmp_path / "baseline.json"
+    config_file = tmp_path / "config.json"
+    config_file.write_text(
+        json.dumps({"interval_seconds": 0.01, "ignore_patterns": ["*.tmp", ".git"]})
+    )
+    log_file = tmp_path / "filewatch.log"
+    create_baseline(folder, baseline, config_path=config_file)
+
+    cycle_counter = {"n": 0}
+
+    def fake_sleep(_seconds):
+        cycle_counter["n"] += 1
+        if cycle_counter["n"] == 1:
+            target.write_text("modified!")
+            (folder / "scratch.tmp").write_text("ignored temp")
+
+    monkeypatch.setattr("filewatch.time.sleep", fake_sleep)
+
+    watch_folder(
+        folder_path=folder,
+        baseline_path=baseline,
+        config_path=config_file,
+        log_path=log_file,
+        max_cycles=2,
+    )
+
+    output = capsys.readouterr().out
+    log_text = log_file.read_text(encoding="utf-8")
+
+    assert "[ALERT]" in output
+    assert "watched.txt" in output
+    assert "scratch.tmp" not in output
+    assert "MODIFIED: watched.txt" in log_text
+    assert "scratch.tmp" not in log_text
+
+
+def test_watch_ctrl_c_exits_cleanly(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+    (folder / "a.txt").write_text("ok")
+
+    baseline = tmp_path / "baseline.json"
+    log_file = tmp_path / "filewatch.log"
+    create_baseline(folder, baseline)
+
+    def raise_interrupt(_seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("filewatch.time.sleep", raise_interrupt)
+
+    watch_folder(
+        folder_path=folder,
+        baseline_path=baseline,
+        log_path=log_file,
+        interval=1,
+    )
+
+    output = capsys.readouterr().out
+    log_text = log_file.read_text(encoding="utf-8")
+
+    assert "Monitoring stopped cleanly by user." in output
+    assert "Watch stopped by user (Ctrl+C)." in log_text
+
+
+def test_watch_logs_permission_error_and_continues(tmp_path, monkeypatch):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+    good_file = folder / "good.txt"
+    locked_file = folder / "locked.txt"
+    good_file.write_text("safe")
+    locked_file.write_text("secret")
+
+    baseline = tmp_path / "baseline.json"
+    log_file = tmp_path / "filewatch.log"
+    create_baseline(folder, baseline)
+
+    real_open = open
+    cycles = {"n": 0}
+
+    def fake_sleep(_seconds):
+        cycles["n"] += 1
+
+    def guarded_open(file, mode="r", *args, **kwargs):
+        if Path(file) == locked_file and "rb" in mode:
+            raise PermissionError("Access denied in test")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr("filewatch.time.sleep", fake_sleep)
+    monkeypatch.setattr("builtins.open", guarded_open)
+
+    watch_folder(
+        folder_path=folder,
+        baseline_path=baseline,
+        log_path=log_file,
+        interval=0.01,
+        max_cycles=2,
+    )
+
+    log_text = log_file.read_text(encoding="utf-8")
+    assert cycles["n"] == 2
+    assert "ERROR | Cannot read" in log_text
+
+
+def test_baseline_hmac_detects_tampering(tmp_path):
+    folder = tmp_path / "test_folder"
+    folder.mkdir()
+    (folder / "file.txt").write_text("clean")
+
+    baseline = tmp_path / "baseline.json"
+    create_baseline(folder, baseline)
+
+    assert verify_baseline_signature(baseline) is True
+
+    # Tamper with baseline.json without updating .sig
+    tampered = json.loads(baseline.read_text(encoding="utf-8"))
+    tampered["file.txt"]["sha256"] = "0" * 64
+    baseline.write_text(json.dumps(tampered, indent=4), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="HMAC verification failed"):
+        check_changes(folder, baseline)

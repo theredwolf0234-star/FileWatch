@@ -1,0 +1,7 @@
+2026-12-18 22:03:02 | INFO | Baseline saved to C:\Users\satyam pathak\OneDrive\Documents\week 1\FileWatch\baseline.json (7 files)
+2026-12-18 22:03:03 | INFO | Watch started on C:\Users\satyam pathak\OneDrive\Documents\week 1\FileWatch\test_folder (interval=0.5s, ignore_patterns=['*.tmp', '*.swp', '*.bak', '.git', '.git/*', '__pycache__', '__pycache__/*', '*.pyc', 'filewatch.log', 'baseline.json', 'baseline.json.sig'])
+2026-12-18 22:03:04 | WARNING | ADDED: watch_demo.txt (size: 16 bytes, modified: 2026-12-18 22:03:03)
+2026-12-18 22:03:04 | WARNING | MODIFIED: file1.txt (size: 12 bytes, modified: 2026-12-18 22:03:03)
+2026-12-18 22:03:04 | WARNING | DELETED: watch_demo.txt (size: 16 bytes, modified: 2026-12-18 22:03:03)
+2026-12-18 22:03:05 | WARNING | MODIFIED: file1.txt (size: 11 bytes, modified: 2026-12-18 22:03:05)
+2026-12-18 22:04:01 | INFO | Baseline saved to C:\Users\satyam pathak\OneDrive\Documents\week 1\FileWatch\baseline.json (7 files)
